@@ -73,19 +73,18 @@ export function dimensions(s: Settings) {
   const openHeight = s.photoHeight - s.overlap * 2
   const frameHeight = openHeight + railWidth * 2
   // A pedestal is round, so its depth also has to stop the frame tipping sideways.
-  const autoBase = Math.min(LIMITS.baseDepth[1], Math.max(depth + 14, Math.round(frameHeight / (s.stand === 'pedestal' ? 3 : 4))))
   const lean = s.stand === 'lean' ? LEAN : 0
   const [sin, cos] = [Math.sin((lean * Math.PI) / 180), Math.cos((lean * Math.PI) / 180)]
+  // Extents once standing, where the ground is y = 0 and the frame's centre is above z = 0.
+  const reach = (frameHeight / 2) * sin + (depth / 2) * cos // Of the frame, in front and behind.
   const minBase = {
     block: depth,
     feet: depth,
-    lean: depth + frameHeight * sin * 0.75, // Reaches well behind the frame's centre of gravity.
+    lean: reach + frameHeight / 8, // The tail reaches behind the centre of gravity, so it takes about 14° to tip.
     pedestal: Math.hypot(NECK_WIDTH, depth) + 2,
   }[s.stand]
-  const baseDepth = Math.max(minBase, s.baseDepth ?? autoBase)
-
-  // Extents once standing, where the ground is y = 0 and the frame's centre is above z = 0.
-  const reach = (frameHeight / 2) * sin + (depth / 2) * cos // Of the frame, in front and behind.
+  const autoBase = s.stand === 'lean' ? reach + frameHeight / 6 : Math.max(depth + 14, frameHeight / (s.stand === 'pedestal' ? 3 : 4))
+  const baseDepth = Math.max(minBase, s.baseDepth ?? Math.min(LIMITS.baseDepth[1], Math.round(autoBase)))
   const rise = (frameHeight / 2) * cos + (depth / 2) * sin // Of the frame, above and below its centre.
   const trimmed = edge * sin // Trimmed off both by the bevels along the top.
   const lift = STAND_HEIGHT[s.stand] + rise
@@ -276,26 +275,36 @@ export function createFrameBuilder({ Manifold }: Pick<ManifoldToplevel, 'Manifol
   const toFrame = (d: Dimensions, solid: Manifold) => solid.translate([0, -d.lift, 0]).rotate([d.lean, 0, 0])
 
   /** A runner under the frame, from convex side profiles given as [z, y] points on the ground. */
-  function foot(d: Dimensions, profiles: [number, number][][]) {
-    const [first, ...rest] = profiles.map((points) =>
-      track(Manifold.hull(points.flatMap(([z, y]) => [-1, 1].map((x): Vec3 => [(x * FOOT_WIDTH) / 2, y, z])))),
+  function foot(d: Dimensions, profiles: { points: [number, number][]; width?: number }[]) {
+    const [first, ...rest] = profiles.map(({ points, width = FOOT_WIDTH }) =>
+      track(Manifold.hull(points.flatMap(([z, y]) => [-1, 1].map((x): Vec3 => [(x * width) / 2, y, z])))),
     )
     return toFrame(d, rest.reduce((solid, other) => solid.add(other), first)).add(keyTab(d, FOOT_WIDTH))
   }
 
   function straightFoot(d: Dimensions) {
     const [end, bar, height] = [d.baseDepth / 2, d.depth / 2, STAND_HEIGHT.feet]
-    return foot(d, [[-1, 1].flatMap((z): [number, number][] => [[z * end, 0], [z * end, height / 2], [z * bar, height]])])
+    return foot(d, [{ points: [-1, 1].flatMap((z): [number, number][] => [[z * end, 0], [z * end, height / 2], [z * bar, height]]) }])
   }
 
-  /** Flush with the front of the frame, with a low tail behind it. */
+  /**
+   * Flush with the front of the frame, with a low tail behind it. A brace rises against the back
+   * of the bottom bar and the side above it, so that loose joints can't let the frame tip back.
+   */
   function leaningFoot(d: Dimensions) {
     const slope = (d.lean * Math.PI) / 180
     const [height, front, back] = [STAND_HEIGHT.lean, d.standFront, d.standFront - d.baseDepth]
     const barBack = front - d.depth * Math.cos(slope)
+    const brace = Math.max(d.railWidth + 10, d.frameHeight / 4)
+    const [braceZ, braceY] = [barBack - brace * Math.sin(slope), height + brace * Math.cos(slope)]
+    const braceEnd = Math.max(back, braceZ - 10)
     return foot(d, [
-      [[front, 0], [front, height + d.depth * Math.sin(slope)], [barBack, height], [barBack, 0]],
-      [[barBack + 1, 0], [barBack + 1, height], [back, height - 1], [back, 0]],
+      { points: [[front, 0], [front, height + d.depth * Math.sin(slope)], [barBack, height], [barBack, 0]] },
+      { points: [[barBack + 1, 0], [barBack + 1, height], [back, height - 1], [back, 0]] },
+      {
+        points: [[barBack, 0], [barBack, height], [braceZ, braceY], [Math.max(back, braceZ - 3), braceY], [braceEnd, height - 1], [braceEnd, 0]],
+        width: Math.min(FOOT_WIDTH, d.railWidth), // Hidden behind the side.
+      },
     ])
   }
 
@@ -412,7 +421,7 @@ export function createFrameBuilder({ Manifold }: Pick<ManifoldToplevel, 'Manifol
         s.stand === 'pedestal' ? 'Pedestal' : 'Foot',
         solid,
         [90 - d.lean, 0, 0],
-        keys(s, d).map(({ x }) => ({ move: [x, 0, 0], apart: [0, -gap * 1.7, 0] })),
+        keys(s, d).map(({ x }) => ({ move: [x, 0, 0], apart: [0, -gap * 1.7, s.stand === 'lean' ? -gap : 0] })),
       ),
     ]
   }

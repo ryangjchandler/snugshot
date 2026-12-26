@@ -33,7 +33,7 @@ const defaults = {
   baseDepth: null,
   glazing: 1,
   overlap: 3,
-  clearance: 0.15,
+  clearance: 0.05,
   unit: 'mm' as keyof typeof UNITS,
   bed: 220,
   colour: COLOURS.Red,

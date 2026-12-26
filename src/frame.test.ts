@@ -125,6 +125,21 @@ describe.each(cases)('%s', (_name, s) => {
     expect(tip(z / mass - ground.min[2])).toBeGreaterThan(8)
   })
 
+  it.runIf(s.stand === 'lean')('is braced against tipping back, and stands even on its shortest feet', () => {
+    const shortest = { ...s, baseDepth: 10 }
+    const d = dimensions(shortest)
+    const placed = buildFrame(shortest)
+    const feet = assemble(find(placed, 'stand'))
+    const pivot = d.openHeight / 2 // Where the sides meet the bottom.
+    for (const side of ['left', 'right'].flatMap((id) => assemble(find(placed, id)))) {
+      const tipped = side.translate([0, pivot, d.depth / 2]).rotate([-1, 0, 0]).translate([0, -pivot, -d.depth / 2])
+      expect(feet.reduce((sum, foot) => sum + tipped.intersect(foot).volume(), 0)).toBeGreaterThan(0.1)
+    }
+    // The frame's centre is above z = 0, and the tail must reach well behind it.
+    const tail = Math.min(...feet.map((p) => p.rotate([-d.lean, 0, 0]).boundingBox().min[2]))
+    expect((Math.atan(-tail / d.lift) * 180) / Math.PI).toBeGreaterThan(12)
+  })
+
   it.skipIf(s.stand === 'block')('takes the stand from behind, then holds it', () => {
     const stands = assemble(find(parts, 'stand'))
     const [bottom] = assemble(find(parts, 'bottom'))
