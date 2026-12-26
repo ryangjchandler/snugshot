@@ -13,7 +13,7 @@ The frame is designed to hold together without glue or screws. The sides have sl
 3. Choose a stand: block, feet, lean or pedestal.
 4. Export a 3MF with every part laid out on the bed, or a zip of STL files.
 5. Slice with a 3 mm brim. The parts are designed to print without supports.
-6. Follow the assembly steps in the left sidebar.
+6. Open the **Assembly guide** and follow the steps.
 
 The default design also needs a 1 mm clear sheet, such as acrylic, cut to the size of the photo. Set **Clear front** to 0 to leave it out.
 

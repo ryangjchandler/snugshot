@@ -7,9 +7,11 @@
     <meta name="theme-color" content="#1f2326" />
     <title>Snugshot</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 1h8v14H4z' fill='%23c93a2b'/%3E%3Cpath d='M6 3h4v10H6z' fill='%23fff'/%3E%3C/svg%3E" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="stylesheet" href="/src/style.css" />
     <script type="module" src="/src/main.ts"></script>
   </head>
-  <body>
+  <body class="loading">
     <header class="toolbar">
       <h1><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M3 1h10v14H3zM5.5 3.5v9h5v-9z" /></svg><span>Snugshot</span></h1>
       <div class="tools">
@@ -17,6 +19,9 @@
         <button type="button" id="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z or ⇧⌘Z)" disabled><svg viewBox="0 0 16 16"><path d="m10.5 3 3 3-3 3M13.5 6H7a4 4 0 0 0 0 8h3" /></svg></button>
       </div>
       <span id="document"></span>
+      <div class="tools">
+        <button type="button" id="show-help" aria-label="Help" title="Help (?)"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" /><path d="M6.2 6.4a1.8 1.8 0 1 1 2.7 1.6c-.6.3-.9.7-.9 1.3M8 11.4v.1" /></svg></button>
+      </div>
       <button type="button" id="download-stl" class="button" disabled>Export STL</button>
       <button type="button" id="download-3mf" class="button primary" disabled>Export 3MF</button>
     </header>
@@ -40,19 +45,16 @@
     </section>
 
     <aside class="panel tree" aria-label="Parts">
-      <details open>
-        <summary>Parts</summary>
+      <section>
+        <h2>Parts</h2>
         <ul id="parts"></ul>
-      </details>
-      <details open>
-        <summary>Assembly</summary>
-        <ol id="steps"></ol>
-      </details>
+      </section>
+      <button type="button" id="show-assembly" class="button">Assembly guide</button>
     </aside>
 
     <form id="form" class="panel" aria-label="Properties" novalidate>
-      <details open>
-        <summary>Photo</summary>
+      <section>
+        <h2>Photo</h2>
         <div class="row"><label for="preset">Preset</label><select id="preset"></select></div>
         <div class="row"><label for="photoWidth">Width</label><div class="scrub"><input id="photoWidth" type="number" inputmode="decimal" aria-describedby="size-error" /><i class="unit"></i></div></div>
         <div class="row"><label for="photoHeight">Height</label><div class="scrub"><input id="photoHeight" type="number" inputmode="decimal" aria-describedby="size-error" /><i class="unit"></i></div></div>
@@ -75,11 +77,11 @@
             <button type="button" id="clear-photo" class="button icon" aria-label="Remove image" title="Remove image" hidden><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" /></svg></button>
           </div>
         </div>
-        <p id="photo-note" class="hint" role="status">Measure the paper itself: booth strips vary by a few millimetres. Images are for preview and stay on this device.</p>
-      </details>
+        <p id="photo-error" class="error" role="alert" hidden>That image couldn’t be opened. Try a JPEG or PNG.</p>
+      </section>
 
-      <details open>
-        <summary>Frame</summary>
+      <section>
+        <h2>Frame</h2>
         <div class="row"><label for="railWidth">Border</label><div class="scrub"><input id="railWidth" type="number" step="1" /><i>mm</i></div></div>
         <div class="row"><label for="depth">Depth</label>
           <div class="split"><div class="scrub"><input id="depth" type="number" step="0.5" /><i>mm</i></div><button type="button" id="depth-auto" class="button" aria-pressed="true" title="Use full-strength walls">Auto</button></div>
@@ -88,10 +90,10 @@
         <div class="row"><label for="glazing">Clear front</label><div class="scrub"><input id="glazing" type="number" step="0.5" /><i>mm</i></div></div>
         <div class="row"><span>Colour</span><fieldset id="colours"><legend class="sr">Preview colour</legend></fieldset></div>
         <p id="frame-note" class="hint" role="status" hidden></p>
-      </details>
+      </section>
 
-      <details open>
-        <summary>Stand</summary>
+      <section>
+        <h2>Stand</h2>
         <fieldset class="stands">
           <legend class="sr">Stand</legend>
           <label title="A deep base in place of the bottom bar">
@@ -118,17 +120,16 @@
         <div class="row"><label for="baseDepth">Stand depth</label>
           <div class="split"><div class="scrub"><input id="baseDepth" type="number" step="1" /><i>mm</i></div><button type="button" id="baseDepth-auto" class="button" aria-pressed="true" title="Size the stand from the frame’s height">Auto</button></div>
         </div>
-      </details>
+      </section>
 
-      <details open>
-        <summary>Joints</summary>
+      <section>
+        <h2>Joints</h2>
         <div class="row"><label for="clearance">Gap per side</label><div class="scrub"><input id="clearance" type="number" step="0.05" /><i>mm</i></div></div>
         <button type="button" id="download-fit" class="button">Export fit test</button>
-        <p class="hint">Print the test, slide the tab into each slot from behind, then match the gap to the one that grips. One notch is 0.05 mm, five is 0.25 mm.</p>
-      </details>
+      </section>
 
-      <details open>
-        <summary>Printer</summary>
+      <section>
+        <h2>Printer</h2>
         <div class="row"><label for="bed">Bed size</label>
           <select id="bed">
             <option value="180">180 mm</option>
@@ -138,14 +139,38 @@
             <option value="350">350 mm</option>
           </select>
         </div>
-        <p class="hint">Turn on a 3 mm brim in your slicer, so the narrow sides stay stuck to the bed.</p>
-      </details>
+        <p id="bed-warning" class="warning" role="status" hidden></p>
+      </section>
     </form>
 
-    <footer class="status">
-      <span id="bed-status" role="status"></span>
-      <span id="overall"></span>
-    </footer>
+    <dialog id="assembly" aria-labelledby="assembly-title">
+      <form method="dialog">
+        <h2 id="assembly-title">Assembly guide</h2>
+        <ol id="steps"></ol>
+        <p>To change the photo, slide the top forwards again.</p>
+        <button class="button primary">Done</button>
+      </form>
+    </dialog>
+
+    <dialog id="help" aria-labelledby="help-title">
+      <form method="dialog">
+        <h2 id="help-title">Help</h2>
+        <h3>Photo size</h3>
+        <p>Measure the paper itself, as booth strips vary by a few millimetres. Images you add are only for the preview and stay on this device.</p>
+        <h3>Fit test</h3>
+        <p>Print the fit test and slide the tab into each slot from behind. Find the slot that grips, then set <b>Gap per side</b> to match: one notch is 0.05 mm, five is 0.25 mm.</p>
+        <h3>Printing</h3>
+        <p>Turn on a 3 mm brim in your slicer, so the narrow sides stay stuck to the bed.</p>
+        <h3>Shortcuts</h3>
+        <dl>
+          <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Assembled, exploded, print bed</dd>
+          <dt><kbd>F</kbd></dt><dd>Reset view</dd>
+          <dt><kbd>D</kbd></dt><dd>Show or hide dimensions</dd>
+          <dt><kbd>Ctrl</kbd> or <kbd>⌘</kbd> <kbd>Z</kbd></dt><dd>Undo, or redo with Shift</dd>
+        </dl>
+        <button class="button primary">Done</button>
+      </form>
+    </dialog>
 
     <dialog id="disclaimer" aria-labelledby="disclaimer-title">
       <form method="dialog">

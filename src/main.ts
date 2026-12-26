@@ -1,4 +1,3 @@
-import './style.css'
 import Module from 'manifold-3d'
 import wasmUrl from 'manifold-3d/manifold.wasm?url'
 import { to3mf, toStlZip } from './export'
@@ -101,7 +100,6 @@ function frameNote() {
     state.depth !== null && d.depth > state.depth && `${+d.depth.toFixed(1)} mm is the thinnest frame with ${sheet}.`,
     // They print standing on their outer edge. PrusaSlicer starts to warn at about this ratio.
     d.railWidth / d.depth > 1.75 && 'The sides are tall and thin on the bed, so they may come loose while printing. Use a wide brim, or a narrower border.',
-    d.railWidth < 10 && 'Narrow borders have small tabs, so slide the top on gently.',
   ].filter(Boolean).join(' ')
 }
 
@@ -129,11 +127,10 @@ function select(id: string | null) {
   showSelection()
 }
 
-function partRow(id: string, name: string, detail: string) {
+function partRow(id: string, name: string) {
   const row = document.createElement('li')
   row.dataset.id = id
-  const pick = Object.assign(document.createElement('button'), { type: 'button', className: 'pick' })
-  pick.append(Object.assign(document.createElement('b'), { textContent: name }), Object.assign(document.createElement('span'), { textContent: detail }))
+  const pick = Object.assign(document.createElement('button'), { type: 'button', className: 'pick', textContent: name })
   pick.addEventListener('click', () => select(id))
   const eye = Object.assign(document.createElement('button'), { type: 'button', className: 'eye', title: 'Show or hide', ariaLabel: `Show ${name}` })
   eye.addEventListener('click', () => {
@@ -148,25 +145,17 @@ function partRow(id: string, name: string, detail: string) {
 
 function showParts(parts: Part[]) {
   const size = `${show(state.photoWidth)} × ${show(state.photoHeight)}`
-  const rows: [string, string, string][] = parts.map((part) => [
-    part.id,
-    part.copies.length > 1 ? `${part.name} × ${part.copies.length}` : part.name,
-    `${part.size.map((v) => +v.toFixed(1)).join(' × ')} mm`,
-  ])
-  rows.push(['photo', 'Photo', `${size} ${state.unit}`])
-  if (state.glazing) rows.push(['sheet', 'Clear sheet', `Cut ${state.glazing} mm acrylic to ${size} ${state.unit}`])
+  const rows = parts.map(({ id, name, copies }) => [id, copies.length > 1 ? `${name} × ${copies.length}` : name])
+  rows.push(['photo', 'Photo'])
+  if (state.glazing) rows.push(['sheet', 'Clear sheet'])
   // Rebuild the rows only when the parts change, so that dragging a value keeps focus and hover.
   const list = $('parts')
-  if ([...list.children].map((row) => (row as HTMLElement).dataset.id).join() !== rows.map(([id]) => id).join())
-    list.replaceChildren(...rows.map((row) => partRow(...row)))
-  rows.forEach(([, name, detail], i) => {
-    list.children[i].querySelector('b')!.textContent = name
-    list.children[i].querySelector('span')!.textContent = detail
-  })
+  if (list.dataset.rows !== rows.join()) {
+    list.dataset.rows = rows.join()
+    list.replaceChildren(...rows.map(([id, name]) => partRow(id, name)))
+  }
 
-  const d = dimensions(state)
   $('document').textContent = `${size} ${state.unit} photo`
-  $('overall').textContent = `Overall ${[d.width, d.height, d.fullDepth].map(show).join(' × ')} ${state.unit}`
 
   const fits = parts.map((part) => ({ name: part.name.toLowerCase(), fit: bedFit(part.size, state.bed) }))
   const named = (fit: string) => new Intl.ListFormat('en-GB').format(fits.filter((f) => f.fit === fit).map((f) => f.name))
@@ -179,11 +168,12 @@ function showParts(parts: Part[]) {
     diagonal && `Turn diagonally to fit: ${diagonal}.`,
     !none && !diagonal && crowded && `Too many parts for one ${state.bed} mm bed. Rearrange them in your slicer, or print in batches.`,
   ].filter(Boolean)
-  $('bed-status').classList.toggle('warn', warnings.length > 0)
-  $('bed-status').textContent = warnings.join(' ') || `Fits a ${state.bed} mm bed`
+  $('bed-warning').textContent = warnings.join(' ')
+  $('bed-warning').hidden = !warnings.length
 
   const stack = state.glazing ? 'clear sheet, photo and back panel' : 'photo and back panel'
   const steps = [
+    ...(state.glazing ? [`Cut a ${state.glazing} mm clear sheet, such as acrylic, to ${size} ${state.unit}.`] : []),
     ...{
       block: ['Push both sides down into the base.'],
       feet: ['Push the bottom onto both sides from the front.', 'Slide a foot into each slot under the bottom, from behind.'],
@@ -192,7 +182,6 @@ function showParts(parts: Part[]) {
     }[state.stand],
     `Slide the ${stack} down the channel from the top.`,
     'Push the top on from the front, so the slanted tabs slide in from behind.',
-    'Slide the top forwards again to change the photo.',
   ]
   $('steps').replaceChildren(...steps.map((text) => Object.assign(document.createElement('li'), { textContent: text })))
 }
@@ -428,7 +417,7 @@ $('dimensions').addEventListener('click', () => {
 $('undo').addEventListener('click', () => timeTravel(past, future))
 $('redo').addEventListener('click', () => timeTravel(future, past))
 addEventListener('keydown', (event) => {
-  if ($<HTMLDialogElement>('disclaimer').open) return
+  if (document.querySelector('dialog[open]')) return
   const key = event.key.toLowerCase()
   if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === 'z' || key === 'y')) {
     event.preventDefault()
@@ -441,10 +430,10 @@ addEventListener('keydown', (event) => {
   if (view) document.querySelector<HTMLInputElement>(`input[name=view][value=${view}]`)!.click()
   else if (event.key === 'f') scene.home()
   else if (event.key === 'd') $('dimensions').click()
+  else if (event.key === '?') $('show-help').click()
   else if (event.key === 'Escape' && selected) select(null)
 })
 
-const photoNote = $('photo-note').textContent
 $('photo').addEventListener('change', async () => {
   const file = $('photo').files?.[0]
   if (!file) return
@@ -452,15 +441,16 @@ $('photo').addEventListener('change', async () => {
     scene.setPhoto(await createImageBitmap(file))
     $('clear-photo').hidden = false
     $('photo-name').textContent = file.name
-    $('photo-note').textContent = photoNote
+    $('photo-error').hidden = true
   } catch {
-    $('photo-note').textContent = 'That image couldn’t be opened. Try a JPEG or PNG.'
+    $('photo-error').hidden = false
   }
   $('photo').value = ''
 })
 $('clear-photo').addEventListener('click', () => {
   scene.setPhoto(null)
   $('clear-photo').hidden = true
+  $('photo-error').hidden = true
   $('photo-name').textContent = 'Choose image'
 })
 
@@ -473,8 +463,13 @@ $('download-fit').addEventListener('click', () => {
   for (const { solid } of test) solid.delete()
 })
 
+$('show-assembly').addEventListener('click', () => $<HTMLDialogElement>('assembly').showModal())
+$('show-help').addEventListener('click', () => $<HTMLDialogElement>('help').showModal())
+
 const DISCLAIMER_KEY = 'snugshot-disclaimer-seen'
 $('disclaimer').addEventListener('close', () => localStorage.setItem(DISCLAIMER_KEY, 'true'))
 if (!localStorage.getItem(DISCLAIMER_KEY)) $<HTMLDialogElement>('disclaimer').showModal()
 
 resetSizeInputs()
+// The page stays a blank workspace until the controls, model and font are all ready.
+void document.fonts.ready.then(() => document.body.classList.remove('loading'))
