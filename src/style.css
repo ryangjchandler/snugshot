@@ -81,7 +81,7 @@ h1 svg { width: 16px; height: 16px; fill: #e2513f; }
 /* Panels */
 .panel { background: var(--panel); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #4a5359 transparent; }
 .tree { grid-area: tree; }
-form { grid-area: form; }
+#form { grid-area: form; }
 details { border-bottom: 1px solid var(--line); }
 details[open] { padding-bottom: 12px; }
 summary { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; font-weight: 650; cursor: pointer; list-style: none; user-select: none; }
@@ -142,6 +142,13 @@ form details > .button { width: calc(100% - 24px); }
 .tools button:hover:enabled { background: var(--raised); color: var(--ink); }
 .tools button:disabled { opacity: 0.35; background: none; cursor: not-allowed; }
 .tools button[aria-pressed='true'] { color: #7db7f0; }
+
+dialog { width: min(400px, calc(100vw - 32px)); margin: auto; padding: 22px 24px; border: 0; border-radius: 8px; background: var(--panel); color: var(--ink); box-shadow: 0 16px 48px #0009; font-size: 14px; line-height: 1.5; }
+dialog::backdrop { background: #0b0d0eb3; }
+dialog form { display: grid; gap: 12px; }
+dialog h2 { font-size: 17px; font-weight: 650; }
+dialog p { color: #c6cdd2; }
+dialog .button { justify-self: end; height: 32px; margin-top: 6px; padding: 0 16px; }
 
 /* Status bar */
 .status { grid-area: status; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 12px; background: var(--bar); font-size: 12px; color: var(--muted); white-space: nowrap; }

@@ -10,6 +10,7 @@ const strip: Settings = {
   photoWidth: 50.8,
   photoHeight: 152.4,
   railWidth: 14,
+  depth: null,
   stand: 'block',
   baseDepth: null,
   glazing: 1,
@@ -20,7 +21,9 @@ const strip: Settings = {
 const cases = ([
   ['photo strip', strip],
   ['landscape, no clear front', { ...strip, photoWidth: 152.4, photoHeight: 101.6, glazing: 0 }],
-  ['thinnest rail, widest overlap', { ...strip, railWidth: 12, overlap: 4, clearance: 0.4, baseDepth: 10 }],
+  ['thinnest frame', { ...strip, railWidth: 8, depth: 5, overlap: 2 }],
+  ['thinnest frame, no clear front', { ...strip, railWidth: 8, depth: 5, overlap: 2, glazing: 0 }],
+  ['thinnest rail, widest overlap', { ...strip, railWidth: 8, overlap: 4, clearance: 0.4, baseDepth: 10 }],
   ['tiny photo, thick front, tight fit', { ...strip, photoWidth: 20, photoHeight: 20, glazing: 5, railWidth: 40, clearance: 0.05 }],
 ] as [string, Settings][]).flatMap(([name, s]) =>
   (['block', 'feet', 'lean', 'pedestal'] as const).map((stand): [string, Settings] => [`${stand}: ${name}`, { ...s, stand }]),
@@ -142,7 +145,7 @@ describe.each(cases)('%s', (_name, s) => {
       const nudge = (x: number) => sides.reduce((sum, p) => sum + p.translate([x, 0, 0]).intersect(bar).volume(), 0)
       for (const sign of [-1, 1]) {
         expect(nudge(sign * (s.clearance - 0.02))).toBeLessThan(0.01)
-        expect(nudge(sign * (s.clearance + 0.05))).toBeGreaterThan(0.5)
+        expect(nudge(sign * (s.clearance + 0.05))).toBeGreaterThan(0.2)
       }
     }
   })

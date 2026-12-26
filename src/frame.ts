@@ -11,6 +11,8 @@ export interface Settings {
   photoHeight: number
   /** Face width of the sides, top and bottom. */
   railWidth: number
+  /** Front-to-back depth of the frame, or null for one with full-strength walls. */
+  depth: number | null
   stand: Stand
   /** Front-to-back depth of the stand, or null to size it from the frame's height. */
   baseDepth: number | null
@@ -24,7 +26,8 @@ export interface Settings {
 
 export const LIMITS = {
   photo: [20, 1000],
-  railWidth: [12, 40],
+  railWidth: [8, 40],
+  depth: [5, 20],
   baseDepth: [10, 150],
   glazing: [0, 5],
   overlap: [2, 4],
@@ -34,16 +37,18 @@ export const LIMITS = {
 /** Clearances cut into the fit test block, in the order of its notches. */
 export const FIT_TEST_CLEARANCES = [0.05, 0.1, 0.15, 0.2, 0.25]
 
-const LIP = 2.4 // Material in front of and behind the photo channel.
 const PHOTO_THICKNESS = 0.3
-const BACK_THICKNESS = 1.6
 const CHANNEL_SLACK = 0.4
 const POCKET_SLACK = 1 // Extra pocket width and height, so the photo slides in.
-const MIN_DEPTH = 10
+// Material in front of and behind the photo channel, and the back panel. They thin together
+// as the frame gets shallower. The tabs sit behind the front lip.
+const LIP = { min: 1.2, full: 2.4 }
+const BACK = { min: 1, full: 1.6 }
+const AUTO_DEPTH = 10
 const BEVEL = 1
 const TAB_BEVEL = 0.5
 const TAB_WALL = 1.6 // Material between a tab and the photo channel.
-const TAB_FRONT = 2.4 // How far a tab sits behind the front of its side.
+const MIN_TAB = 3.9 // Width of a tab. Narrower ones have too little slant to hold the top on.
 const TAB_SLANT = Math.PI / 6 // Of the slanted wall, away from vertical.
 const TAB_GAP = 0.4 // Air at the bottom of a slot, so the shoulders meet first.
 const LEAN = 12 // Degrees that the `lean` stand tips the frame back.
@@ -55,12 +60,18 @@ const STAND_HEIGHT = { block: 0, feet: 8, lean: 4, pedestal: 16 } // Under the b
 const OVERHANG = 3 // Of the top and base beyond each side. It holds the outer wall of the slots.
 
 export function dimensions(s: Settings) {
-  const channel = s.glazing + PHOTO_THICKNESS + BACK_THICKNESS + CHANNEL_SLACK
-  const depth = Math.max(MIN_DEPTH, channel + LIP * 2)
+  const contents = s.glazing + PHOTO_THICKNESS + CHANNEL_SLACK
+  const [thinnest, full] = (['min', 'full'] as const).map((k) => contents + BACK[k] + LIP[k] * 2)
+  const depth = Math.max(thinnest, s.depth ?? Math.max(AUTO_DEPTH, full))
+  const strength = Math.min(1, (depth - thinnest) / (full - thinnest))
+  const lip = LIP.min + (LIP.full - LIP.min) * strength
+  const backThickness = BACK.min + (BACK.full - BACK.min) * strength
+  const edge = Math.min(BEVEL, lip / 2) // Leaves a printable edge on a thin lip.
   const groove = s.overlap + POCKET_SLACK / 2
+  const railWidth = Math.max(groove + TAB_WALL + MIN_TAB, s.railWidth)
   const openWidth = s.photoWidth - s.overlap * 2
   const openHeight = s.photoHeight - s.overlap * 2
-  const frameHeight = openHeight + s.railWidth * 2
+  const frameHeight = openHeight + railWidth * 2
   // A pedestal is round, so its depth also has to stop the frame tipping sideways.
   const autoBase = Math.min(LIMITS.baseDepth[1], Math.max(depth + 14, Math.round(frameHeight / (s.stand === 'pedestal' ? 3 : 4))))
   const lean = s.stand === 'lean' ? LEAN : 0
@@ -76,21 +87,25 @@ export function dimensions(s: Settings) {
   // Extents once standing, where the ground is y = 0 and the frame's centre is above z = 0.
   const reach = (frameHeight / 2) * sin + (depth / 2) * cos // Of the frame, in front and behind.
   const rise = (frameHeight / 2) * cos + (depth / 2) * sin // Of the frame, above and below its centre.
-  const bevel = BEVEL * sin // Trimmed off both by the bevels along the top.
+  const trimmed = edge * sin // Trimmed off both by the bevels along the top.
   const lift = STAND_HEIGHT[s.stand] + rise
   const centred = s.stand === 'feet' || s.stand === 'pedestal'
   const standFront = centred ? baseDepth / 2 : reach
   const front = Math.max(standFront, reach)
-  const tabWidth = s.railWidth - groove - TAB_WALL
+  const tabWidth = railWidth - groove - TAB_WALL
   const flare = Math.min(4, tabWidth * 0.45)
   return {
-    channel,
+    channel: contents + backThickness,
     depth,
+    lip,
+    backThickness,
+    bevel: edge,
+    railWidth,
     groove,
     openWidth,
     openHeight,
     /** Of the top and bottom, which are the widest parts of the frame. */
-    barWidth: openWidth + (s.railWidth + OVERHANG) * 2,
+    barWidth: openWidth + (railWidth + OVERHANG) * 2,
     frameHeight,
     baseDepth,
     /** Degrees the frame tips back about x, and how far its centre then sits above the ground. */
@@ -98,16 +113,16 @@ export function dimensions(s: Settings) {
     lift,
     standFront,
     /** Overall size when standing, and the z of its foremost point. */
-    width: Math.max(openWidth + (s.railWidth + OVERHANG) * 2, s.stand === 'pedestal' ? baseDepth : 0),
-    height: lift + rise - bevel,
-    fullDepth: front - Math.min(standFront - baseDepth, bevel - reach),
+    width: Math.max(openWidth + (railWidth + OVERHANG) * 2, s.stand === 'pedestal' ? baseDepth : 0),
+    height: lift + rise - trimmed,
+    fullDepth: front - Math.min(standFront - baseDepth, trimmed - reach),
     front,
     /** Tabs start at the side's outer face, which lies on the print bed, so they need no support. */
     tabWidth,
     /** How much narrower a top tab is where it meets the side than at its tip. */
     flare,
     topSlotDepth: flare / Math.tan(TAB_SLANT),
-    baseSlotDepth: Math.min(10, s.railWidth - 3),
+    baseSlotDepth: Math.min(10, railWidth - 3),
   }
 }
 type Dimensions = ReturnType<typeof dimensions>
@@ -172,7 +187,7 @@ export function createFrameBuilder({ Manifold }: Pick<ManifoldToplevel, 'Manifol
 
   /** The straight tab that pushes down into the base, from y = 0 to its bevelled tip. Centred in x and z. */
   function baseTab(d: Dimensions) {
-    const [x, y, z] = [d.tabWidth / 2, d.baseSlotDepth - TAB_GAP, d.depth / 2 - TAB_FRONT]
+    const [x, y, z] = [d.tabWidth / 2, d.baseSlotDepth - TAB_GAP, d.depth / 2 - d.lip]
     let solid = box([-x, 0, -z], [x, y, z])
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) solid = bevel(solid, [sx, 0, 0], [0, 0, sz], TAB_BEVEL)
     for (const sx of [-1, 1]) solid = bevel(solid, [sx, 0, 0], [0, 1, 0], TAB_BEVEL)
@@ -201,7 +216,7 @@ export function createFrameBuilder({ Manifold }: Pick<ManifoldToplevel, 'Manifol
 
   /** The tab on top of a side. Its front end is bevelled to lead it into the slot. */
   function topTab(d: Dimensions) {
-    const front = d.depth / 2 - TAB_FRONT
+    const front = d.depth / 2 - d.lip
     const top = d.topSlotDepth - TAB_GAP
     return dovetail(d, 0, [
       { z: -d.depth / 2, grow: 0, top },
@@ -214,12 +229,12 @@ export function createFrameBuilder({ Manifold }: Pick<ManifoldToplevel, 'Manifol
   const topSlot = (d: Dimensions, clearance: number) =>
     dovetail(d, -1, [
       { z: -d.depth / 2 - 1, grow: clearance, top: d.topSlotDepth },
-      { z: d.depth / 2 - TAB_FRONT + clearance, grow: clearance, top: d.topSlotDepth },
+      { z: d.depth / 2 - d.lip + clearance, grow: clearance, top: d.topSlotDepth },
     ])
 
   /** Where stands slide into the bottom bar: across the bar, and the width of the dovetail. */
   const keys = (s: Settings, d: Dimensions) => {
-    const x = (d.openWidth + s.railWidth) / 2
+    const x = (d.openWidth + d.railWidth) / 2
     if (s.stand === 'pedestal') return [{ x: 0, width: NECK_WIDTH }]
     return [-x, x].map((x) => ({ x, width: FOOT_WIDTH }))
   }
@@ -243,12 +258,12 @@ export function createFrameBuilder({ Manifold }: Pick<ManifoldToplevel, 'Manifol
   const keySlot = (s: Settings, d: Dimensions, width: number) =>
     key(d, width, -1, [
       { z: -d.depth / 2 - 1, grow: s.clearance, top: KEY_HEIGHT },
-      { z: d.depth / 2 - TAB_FRONT + s.clearance, grow: s.clearance, top: KEY_HEIGHT },
+      { z: d.depth / 2 - d.lip + s.clearance, grow: s.clearance, top: KEY_HEIGHT },
     ])
 
   /** The key on a stand. It starts inside the stand, so that the two are one solid. */
   function keyTab(d: Dimensions, width: number) {
-    const front = d.depth / 2 - TAB_FRONT
+    const front = d.depth / 2 - d.lip
     const top = KEY_HEIGHT - TAB_GAP
     return key(d, width, -1, [
       { z: -d.depth / 2, grow: 0, top },
@@ -296,14 +311,14 @@ export function createFrameBuilder({ Manifold }: Pick<ManifoldToplevel, 'Manifol
   /** The left side. The right side is its mirror image. */
   function side(s: Settings, d: Dimensions) {
     const inner = -d.openWidth / 2
-    const outer = inner - s.railWidth
+    const outer = inner - d.railWidth
     const end = d.openHeight / 2
     const front = d.depth / 2
     let solid = box([outer, -end, -front], [inner, end, front])
-    for (const x of [-1, 1]) for (const z of [-1, 1]) solid = bevel(solid, [x, 0, 0], [0, 0, z], BEVEL)
+    for (const x of [-1, 1]) for (const z of [-1, 1]) solid = bevel(solid, [x, 0, 0], [0, 0, z], d.bevel)
     const tab = topTab(d).translate([outer, end, 0])
     return solid
-      .subtract(box([inner - d.groove, -end - 1, front - LIP - d.channel], [inner + 1, end + 1, front - LIP]))
+      .subtract(box([inner - d.groove, -end - 1, front - d.lip - d.channel], [inner + 1, end + 1, front - d.lip]))
       .add(tab)
       .add(
         s.stand === 'block'
@@ -313,21 +328,21 @@ export function createFrameBuilder({ Manifold }: Pick<ManifoldToplevel, 'Manifol
   }
 
   /** The uncut block for the top. The base is cut from the same block, then flipped below the sides. */
-  function bar(s: Settings, d: Dimensions, depth: number) {
+  function bar(d: Dimensions, depth: number) {
     const start = d.openHeight / 2
     const front = d.depth / 2 // Flush with the sides, so any extra depth goes behind them.
-    return box([-d.barWidth / 2, start, front - depth], [d.barWidth / 2, start + s.railWidth, front])
+    return box([-d.barWidth / 2, start, front - depth], [d.barWidth / 2, start + d.railWidth, front])
   }
 
   function top(s: Settings, d: Dimensions) {
     const start = d.openHeight / 2
-    let solid = bar(s, d, d.depth)
-    for (const z of [-1, 1]) solid = bevel(solid, [0, 1, 0], [0, 0, z], BEVEL)
-    for (const x of [-1, 1]) solid = bevel(solid, [0, 1, 0], [x, 0, 0], BEVEL)
+    let solid = bar(d, d.depth)
+    for (const z of [-1, 1]) solid = bevel(solid, [0, 1, 0], [0, 0, z], d.bevel)
+    for (const x of [-1, 1]) solid = bevel(solid, [0, 1, 0], [x, 0, 0], d.bevel)
     // Open at the back like the slots, so the top can slide on over the photo.
     const pocket = d.openWidth / 2 + d.groove
-    solid = solid.subtract(box([-pocket, start - 1, -d.depth], [pocket, start + d.groove, d.depth / 2 - LIP]))
-    const slot = topSlot(d, s.clearance).translate([-d.openWidth / 2 - s.railWidth, start, 0])
+    solid = solid.subtract(box([-pocket, start - 1, -d.depth], [pocket, start + d.groove, d.depth / 2 - d.lip]))
+    const slot = topSlot(d, s.clearance).translate([-d.openWidth / 2 - d.railWidth, start, 0])
     return solid.subtract(slot).subtract(slot.mirror([1, 0, 0]))
   }
 
@@ -338,14 +353,14 @@ export function createFrameBuilder({ Manifold }: Pick<ManifoldToplevel, 'Manifol
   function base(s: Settings, d: Dimensions) {
     const start = d.openHeight / 2
     const front = d.depth / 2
-    let solid = bar(s, d, d.baseDepth)
+    let solid = bar(d, d.baseDepth)
     // Bevelled around the face the frame stands on, except where the front meets the sides.
-    if (d.baseDepth >= d.depth + BEVEL) solid = bevel(solid, [0, -1, 0], [0, 0, -1], BEVEL)
-    for (const x of [-1, 1]) solid = bevel(solid, [0, -1, 0], [x, 0, 0], BEVEL)
+    if (d.baseDepth >= d.depth + d.bevel) solid = bevel(solid, [0, -1, 0], [0, 0, -1], d.bevel)
+    for (const x of [-1, 1]) solid = bevel(solid, [0, -1, 0], [x, 0, 0], d.bevel)
     const pocket = d.openWidth / 2 + d.groove
-    solid = solid.subtract(box([-pocket, start - 1, front - LIP - d.channel], [pocket, start + d.groove, front - LIP]))
-    const [x, z] = [d.tabWidth / 2 + s.clearance, front - TAB_FRONT + s.clearance]
-    const slot = box([-x, -1, -z], [x, d.baseSlotDepth, z]).translate([-d.openWidth / 2 - s.railWidth + d.tabWidth / 2, start, 0])
+    solid = solid.subtract(box([-pocket, start - 1, front - d.lip - d.channel], [pocket, start + d.groove, front - d.lip]))
+    const [x, z] = [d.tabWidth / 2 + s.clearance, front - d.lip + s.clearance]
+    const slot = box([-x, -1, -z], [x, d.baseSlotDepth, z]).translate([-d.openWidth / 2 - d.railWidth + d.tabWidth / 2, start, 0])
     return solid.subtract(slot).subtract(slot.mirror([1, 0, 0])).mirror([0, 1, 0])
   }
 
@@ -405,7 +420,7 @@ export function createFrameBuilder({ Manifold }: Pick<ManifoldToplevel, 'Manifol
   function buildFrame(s: Settings): Part[] {
     const d = dimensions(s)
     const gap = 28
-    const backFront = d.depth / 2 - LIP - s.glazing - PHOTO_THICKNESS - CHANNEL_SLACK / 2
+    const backFront = d.depth / 2 - d.lip - s.glazing - PHOTO_THICKNESS - CHANNEL_SLACK / 2
     return [
       part('top', 'Top', top(s, d), [-90, 0, 0], [{ apart: [0, gap, gap] }]),
       part('left', 'Left side', side(s, d), [0, -90, 0], [{ apart: [-gap, 0, 0] }]),
@@ -415,7 +430,7 @@ export function createFrameBuilder({ Manifold }: Pick<ManifoldToplevel, 'Manifol
         'back',
         'Back panel',
         box(
-          [-s.photoWidth / 2, -s.photoHeight / 2, backFront - BACK_THICKNESS],
+          [-s.photoWidth / 2, -s.photoHeight / 2, backFront - d.backThickness],
           [s.photoWidth / 2, s.photoHeight / 2, backFront],
         ),
         [0, 0, 0],

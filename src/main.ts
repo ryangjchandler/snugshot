@@ -21,13 +21,15 @@ const PRESETS: [string, number, number][] = [
   ['A4', 210, 297],
 ]
 const COLOURS = { Red: '#c93a2b', Mustard: '#dba32a', Green: '#2f6b55', Blue: '#2f5f9e', White: '#f1f0ec', Black: '#2a2d2f' }
-const FIELDS = ['railWidth', 'baseDepth', 'overlap', 'glazing', 'clearance'] as const
+const FIELDS = ['railWidth', 'depth', 'baseDepth', 'overlap', 'glazing', 'clearance'] as const
+const AUTO_FIELDS = ['depth', 'baseDepth'] as const
 const STORAGE_KEY = 'frame-maker'
 
 const defaults = {
   photoWidth: 50.8,
   photoHeight: 152.4,
   railWidth: 14,
+  depth: null,
   stand: 'block',
   baseDepth: null,
   glazing: 1,
@@ -69,7 +71,9 @@ function showControls() {
   })
   preset.value = match < 0 ? 'custom' : String(match)
   $('bed').value = String(state.bed)
-  $('autoBase').ariaPressed = String(state.baseDepth === null)
+  for (const id of AUTO_FIELDS) $(`${id}-auto`).ariaPressed = String(state[id] === null)
+  $('frame-note').textContent = frameNote()
+  $('frame-note').hidden = !$('frame-note').textContent
   for (const unit of document.querySelectorAll('.unit')) unit.textContent = state.unit
   for (const id of FIELDS) {
     const value = fieldValue(id)
@@ -83,7 +87,22 @@ function showControls() {
 }
 
 function fieldValue(id: (typeof FIELDS)[number]) {
-  return id === 'baseDepth' ? +dimensions(state).baseDepth.toFixed(1) : state[id]
+  // These can be raised above the chosen value, to leave room for the photo and joints.
+  if (id === 'railWidth' || id === 'depth' || id === 'baseDepth') return +dimensions(state)[id].toFixed(1)
+  return state[id]
+}
+
+/** Explains a limit that has just been reached, or a frame thin enough to need care. */
+function frameNote() {
+  const d = dimensions(state)
+  const sheet = state.glazing ? `a ${state.glazing} mm clear front` : 'no clear front'
+  return [
+    d.railWidth > state.railWidth && `${+d.railWidth.toFixed(1)} mm is the narrowest border that can cover ${state.overlap} mm of the photo.`,
+    state.depth !== null && d.depth > state.depth && `${+d.depth.toFixed(1)} mm is the thinnest frame with ${sheet}.`,
+    // They print standing on their outer edge. PrusaSlicer starts to warn at about this ratio.
+    d.railWidth / d.depth > 1.75 && 'The sides are tall and thin on the bed, so they may come loose while printing. Use a wide brim, or a narrower border.',
+    d.railWidth < 10 && 'Narrow borders have small tabs, so slide the top on gently.',
+  ].filter(Boolean).join(' ')
 }
 
 let selected: string | null = null
@@ -374,10 +393,11 @@ function scrub(input: HTMLInputElement, limits: () => number[], perPixel: () => 
   field.addEventListener('pointercancel', stop)
 }
 
-$('autoBase').addEventListener('click', () => {
-  state.baseDepth = state.baseDepth === null ? Math.round(dimensions(state).baseDepth) : null
-  refresh()
-})
+for (const id of AUTO_FIELDS)
+  $(`${id}-auto`).addEventListener('click', () => {
+    state[id] = state[id] === null ? fieldValue(id) : null
+    refresh()
+  })
 $('bed').addEventListener('change', () => {
   state.bed = +$('bed').value
   refresh()
@@ -408,6 +428,7 @@ $('dimensions').addEventListener('click', () => {
 $('undo').addEventListener('click', () => timeTravel(past, future))
 $('redo').addEventListener('click', () => timeTravel(future, past))
 addEventListener('keydown', (event) => {
+  if ($<HTMLDialogElement>('disclaimer').open) return
   const key = event.key.toLowerCase()
   if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === 'z' || key === 'y')) {
     event.preventDefault()
@@ -451,5 +472,9 @@ $('download-fit').addEventListener('click', () => {
   download(to3mf(test, state.bed), 'fit-test.3mf')
   for (const { solid } of test) solid.delete()
 })
+
+const DISCLAIMER_KEY = 'snugshot-disclaimer-seen'
+$('disclaimer').addEventListener('close', () => localStorage.setItem(DISCLAIMER_KEY, 'true'))
+if (!localStorage.getItem(DISCLAIMER_KEY)) $<HTMLDialogElement>('disclaimer').showModal()
 
 resetSizeInputs()

@@ -449,7 +449,7 @@ export function createScene(canvas: HTMLCanvasElement, labels: HTMLElement, even
             mesh.rotation.set(x, y, z, 'ZYX')
             add(mesh, new THREE.Vector3(...copy.offset), new THREE.Vector3(...copy.apart))
           }
-        const front = d.depth / 2 - 2.4
+        const front = d.depth / 2 - d.lip
         const paper = new THREE.PlaneGeometry(next.photoWidth, next.photoHeight)
         add(make('photo', paper, new THREE.EdgesGeometry(paper), photoMaterial), new THREE.Vector3(0, 0, front - next.glazing - 0.2), new THREE.Vector3(0, 0, -12))
         if (next.glazing) {
