@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Enter the size of a photo and download a 3D printable frame that fits it." />
+    <meta name="theme-color" content="#1f2326" />
+    <title>Snugshot</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 1h8v14H4z' fill='%23c93a2b'/%3E%3Cpath d='M6 3h4v10H6z' fill='%23fff'/%3E%3C/svg%3E" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <header class="toolbar">
+      <h1><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M3 1h10v14H3zM5.5 3.5v9h5v-9z" /></svg><span>Snugshot</span></h1>
+      <div class="tools">
+        <button type="button" id="undo" aria-label="Undo" title="Undo (Ctrl+Z or ⌘Z)" disabled><svg viewBox="0 0 16 16"><path d="M5.5 3 2.5 6l3 3M2.5 6H9a4 4 0 0 1 0 8H6" /></svg></button>
+        <button type="button" id="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z or ⇧⌘Z)" disabled><svg viewBox="0 0 16 16"><path d="m10.5 3 3 3-3 3M13.5 6H7a4 4 0 0 0 0 8h3" /></svg></button>
+      </div>
+      <span id="document"></span>
+      <button type="button" id="download-stl" class="button" disabled>Export STL</button>
+      <button type="button" id="download-3mf" class="button primary" disabled>Export 3MF</button>
+    </header>
+
+    <section class="stage" aria-label="Viewport">
+      <canvas id="canvas" role="img" aria-label="3D model of the frame"></canvas>
+      <div id="labels" aria-hidden="true"></div>
+      <fieldset class="segments views">
+        <legend class="sr">View</legend>
+        <label title="Assembled (1)"><input type="radio" name="view" value="shelf" checked /><span>Assembled</span></label>
+        <label title="Exploded (2)"><input type="radio" name="view" value="apart" /><span>Exploded</span></label>
+        <label title="Print bed (3)"><input type="radio" name="view" value="plate" /><span>Print bed</span></label>
+      </fieldset>
+      <div class="navigate">
+        <div class="cube" role="group" aria-label="Look from"><div id="cube"></div></div>
+        <div class="tools">
+          <button type="button" id="home" aria-label="Reset view" title="Reset view (F)"><svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" /><path d="M6 6h4v4H6z" /></svg></button>
+          <button type="button" id="dimensions" aria-label="Dimensions" aria-pressed="true" title="Dimensions (D)"><svg viewBox="0 0 16 16"><path d="M2 3v10M14 3v10M2.5 8h11M5 5.5 2.5 8 5 10.5M11 5.5 13.5 8 11 10.5" /></svg></button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel tree" aria-label="Parts">
+      <details open>
+        <summary>Parts</summary>
+        <ul id="parts"></ul>
+      </details>
+      <details open>
+        <summary>Assembly</summary>
+        <ol id="steps"></ol>
+      </details>
+    </aside>
+
+    <form id="form" class="panel" aria-label="Properties" novalidate>
+      <details open>
+        <summary>Photo</summary>
+        <div class="row"><label for="preset">Preset</label><select id="preset"></select></div>
+        <div class="row"><label for="photoWidth">Width</label><div class="scrub"><input id="photoWidth" type="number" inputmode="decimal" aria-describedby="size-error" /><i class="unit"></i></div></div>
+        <div class="row"><label for="photoHeight">Height</label><div class="scrub"><input id="photoHeight" type="number" inputmode="decimal" aria-describedby="size-error" /><i class="unit"></i></div></div>
+        <div class="row">
+          <span>Units</span>
+          <div class="split">
+            <fieldset class="segments"><legend class="sr">Units</legend>
+              <label><input type="radio" name="unit" value="mm" /><span>mm</span></label>
+              <label><input type="radio" name="unit" value="cm" /><span>cm</span></label>
+              <label><input type="radio" name="unit" value="in" /><span>in</span></label>
+            </fieldset>
+            <button type="button" id="swap" class="button icon" aria-label="Swap width and height" title="Swap width and height"><svg viewBox="0 0 16 16"><path d="M2 5h11M10 2l3 3-3 3M14 11H3M6 8l-3 3 3 3" /></svg></button>
+          </div>
+        </div>
+        <p id="size-error" class="error" role="alert" hidden></p>
+        <div class="row">
+          <span>Image</span>
+          <div class="split">
+            <label class="button grow"><span id="photo-name">Choose image</span><input id="photo" type="file" accept="image/*" class="sr" /></label>
+            <button type="button" id="clear-photo" class="button icon" aria-label="Remove image" title="Remove image" hidden><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" /></svg></button>
+          </div>
+        </div>
+        <p id="photo-note" class="hint" role="status">Measure the paper itself: booth strips vary by a few millimetres. Images are for preview and stay on this device.</p>
+      </details>
+
+      <details open>
+        <summary>Frame</summary>
+        <div class="row"><label for="railWidth">Border</label><div class="scrub"><input id="railWidth" type="number" step="1" /><i>mm</i></div></div>
+        <div class="row"><label for="overlap">Edge covered</label><div class="scrub"><input id="overlap" type="number" step="0.5" /><i>mm</i></div></div>
+        <div class="row"><label for="glazing">Clear front</label><div class="scrub"><input id="glazing" type="number" step="0.5" /><i>mm</i></div></div>
+        <div class="row"><span>Colour</span><fieldset id="colours"><legend class="sr">Preview colour</legend></fieldset></div>
+      </details>
+
+      <details open>
+        <summary>Stand</summary>
+        <fieldset class="stands">
+          <legend class="sr">Stand</legend>
+          <label title="A deep base in place of the bottom bar">
+            <input type="radio" name="stand" value="block" />
+            <svg viewBox="8 0 44 40" aria-hidden="true"><path d="M17 4h6v26h-6z" class="f"/><path d="M17 30h26v6H17z"/></svg>
+            <span>Block</span>
+          </label>
+          <label title="Two slim feet, front to back">
+            <input type="radio" name="stand" value="feet" />
+            <svg viewBox="8 0 44 40" aria-hidden="true"><path d="M27 4h6v26h-6z" class="f"/><path d="m27 30-12 3v3h30v-3l-12-3z"/></svg>
+            <span>Feet</span>
+          </label>
+          <label title="Tips the frame back on two low tails">
+            <input type="radio" name="stand" value="lean" />
+            <svg viewBox="8 0 44 40" aria-hidden="true"><path d="m13 5 6-1.3 5.5 26-6 1.3z" class="f"/><path d="m18.5 31 6-1.3L45 33.5V36H18.5z"/></svg>
+            <span>Lean</span>
+          </label>
+          <label title="A round foot on a short neck">
+            <input type="radio" name="stand" value="pedestal" />
+            <svg viewBox="8 0 44 40" aria-hidden="true"><path d="M27 4h6v22h-6z" class="f"/><path d="M27 26h6v7h12v3H15v-3h12z"/></svg>
+            <span>Pedestal</span>
+          </label>
+        </fieldset>
+        <div class="row"><label for="baseDepth">Depth</label>
+          <div class="split"><div class="scrub"><input id="baseDepth" type="number" step="1" /><i>mm</i></div><button type="button" id="autoBase" class="button" aria-pressed="true" title="Size the stand from the frame’s height">Auto</button></div>
+        </div>
+      </details>
+
+      <details open>
+        <summary>Joints</summary>
+        <div class="row"><label for="clearance">Gap per side</label><div class="scrub"><input id="clearance" type="number" step="0.05" /><i>mm</i></div></div>
+        <button type="button" id="download-fit" class="button">Export fit test</button>
+        <p class="hint">Print the test, slide the tab into each slot from behind, then match the gap to the one that grips. One notch is 0.05 mm, five is 0.25 mm.</p>
+      </details>
+
+      <details open>
+        <summary>Printer</summary>
+        <div class="row"><label for="bed">Bed size</label>
+          <select id="bed">
+            <option value="180">180 mm</option>
+            <option value="220">220 mm</option>
+            <option value="256">256 mm</option>
+            <option value="300">300 mm</option>
+            <option value="350">350 mm</option>
+          </select>
+        </div>
+        <p class="hint">Turn on a 3 mm brim in your slicer, so the narrow sides stay stuck to the bed.</p>
+      </details>
+    </form>
+
+    <footer class="status">
+      <span id="bed-status" role="status"></span>
+      <span id="overall"></span>
+    </footer>
+  </body>
+</html>
